@@ -127,13 +127,14 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     .then(() => {
       // Check for other package of same name in different scope, ask about fork? P08
       scorecard.P08 = { test: true }
-      const name = package.name.split('/').slice(-1) // Package name without scope
+      const unscoped = name => name.split('/').pop()
       let similar = false
       let similarlist = []
       return getJSON('https://catalogue.nodered.org/catalogue.json')
         .then((catalogue) => {
           catalogue.modules.forEach((m) => {
-            if (name.includes(m.id.split('/').slice(-1))) {
+            // The package itself is in the catalogue once it has been published
+            if (m.id !== package.name && unscoped(m.id) === unscoped(package.name)) {
               cli.warn(`P08 Similar named package found at ${m.id}`)
               similar = true
               similarlist.push(m.id)
@@ -155,12 +156,12 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
         scorecard.P05 = { test: true }
       } else {
         cli.warn('P05 Package.json keywords MUST contain node-red')
-        scorecard.P05 = { test: true }
+        scorecard.P05 = { test: false }
       }
     })
     .then(() => {
       // SHOULD declare min node-red version in node-red P06
-      if (Object.hasOwn(package['node-red'], 'version')) {
+      if (package['node-red']?.version) {
         return getJSON('https://registry.npmjs.org/node-red')
           .then((metadata) => {
             let tags = metadata['dist-tags']

@@ -54,7 +54,7 @@ class ValidateCommand extends Command {
         // programmatically we don't cache previous versions
         delete require.cache[require.resolve(path + '/package.json')]
 
-        if (!Object.hasOwn(pkg['node-red'], 'nodes')) { // If no nodes declared skip node validation (could be a plugin)
+        if (!pkg['node-red']?.nodes) { // If no nodes declared skip node validation (could be a plugin)
           cli.warn('No nodes declared in package.json')
           return (scorecard)
         } else {

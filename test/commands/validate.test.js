@@ -86,8 +86,7 @@ describe('validate', () => {
       expect(card.P04).to.deep.equal({ test: true })
     })
 
-    // Bug: both branches of the check set the result to true
-    it.skip('P05 fails without the node-red keyword', async () => {
+    it('P05 fails without the node-red keyword', async () => {
       const { card } = await validate({ pkg: { keywords: [] } })
       expect(card.P05).to.deep.equal({ test: false })
     })
@@ -117,14 +116,23 @@ describe('validate', () => {
       expect(card.P07).to.deep.equal({ test: false })
     })
 
-    // Bug: compares an array with strings, so never finds a match
-    it.skip('P08 fails when another package has the same name in a different scope', async () => {
+    it('P08 fails when another package has the same name in a different scope', async () => {
       const { card } = await validate({ pkg: { name: '@acme/node-red-taken' } })
       expect(card.P08).to.deep.equal({ test: false, similar: ['@other/node-red-taken'] })
     })
 
-    // Bug: currently fails with a TypeError
-    it('handles a package.json with no node-red section')
+    it('P08 ignores the entry for the package itself', async () => {
+      const { card } = await validate({ pkg: { name: '@other/node-red-taken' } })
+      expect(card.P08).to.deep.equal({ test: true })
+    })
+
+    it('handles a package.json with no node-red section', async () => {
+      const { card, stderr } = await validate({ pkg: { 'node-red': undefined } })
+      expect(card.P06).to.deep.equal({ test: false })
+      expect(card).to.not.have.any.keys('N01', 'N02')
+      expect(card).to.include.all.keys('P07', 'D01', 'D02', 'D03')
+      expect(stderr).to.contain('No nodes declared')
+    })
   })
 
   describe('node checks', () => {
