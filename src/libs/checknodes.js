@@ -13,7 +13,6 @@ function getNodeDefinitions(filename) {
     var parts = [];
     var match;
     while((match = regExp.exec(content)) !== null) {
-        var block = match[1];
         parts.push(match[1]);
     }
     if (parts.length === 0) {
@@ -118,7 +117,7 @@ function getNodeDefinitions(filename) {
 
 
 const getAllFiles = function(dirPath, arrayOfFiles) {
-  files = fs.readdirSync(dirPath)
+  const files = fs.readdirSync(dirPath)
 
   arrayOfFiles = arrayOfFiles || []
 
@@ -135,20 +134,20 @@ const getAllFiles = function(dirPath, arrayOfFiles) {
 
 
 
-function checknodes(path, cli, scorecard, npm_metadata) {
+function checknodes(path, cli, scorecard) {
     const package = require(path+'/package.json')
     // Remove the file from the module-cache so if we're being run
     // programmatically we don't cache previous versions
     delete require.cache[require.resolve(path+'/package.json')]
 
     let defs = {}
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
         cli.log('    ---Validating Nodes---')
         Object.values(package['node-red'].nodes).forEach((n) =>{
             try {
                 let htmlfile = path+"/"+n.replace(".js", ".html")
             Object.assign(defs, getNodeDefinitions(htmlfile))
-            } catch (error){
+            } catch {
                 console.log('Unable to parse ',n)
             }
             
@@ -182,8 +181,8 @@ function checknodes(path, cli, scorecard, npm_metadata) {
     .then(() => {
         let checknodes = []
         // Example should be provided that uses each node (excluding config nodes)
-        new Promise((resolve, reject) => {
-            files = []
+        return new Promise((resolve) => {
+            let files = []
             if (fs.existsSync(path+'/examples')){
                 files = getAllFiles(path+'/examples').filter(x => {if (pth.extname(x) == '.json') {return x}} )
             }
@@ -196,7 +195,7 @@ function checknodes(path, cli, scorecard, npm_metadata) {
                         checknodes.push(node)
                     }
                 })
-                allnodes = [...checknodes]
+                const allnodes = [...checknodes]
                 files.forEach((file) => {
                     try {
                         let example = JSON.parse(fs.readFileSync(file));
@@ -206,7 +205,7 @@ function checknodes(path, cli, scorecard, npm_metadata) {
                             checknodes.splice(index, 1);
                         }
                     })
-                    } catch (error){
+                    } catch {
                         cli.warn("Unable to read example : "+file)
                     }
                     

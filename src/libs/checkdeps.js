@@ -2,7 +2,7 @@ const semver = require('semver');
 const Registry = require('./registry');
 const badpackages = require('../badpackages.json');
 
-async function checkdeps(path, cli, scorecard, npm_metadata) {
+async function checkdeps(path, cli, scorecard) {
     const package = require(path+'/package.json');
     // Remove the file from the module-cache so if we're being run
     // programmatically we don't cache previous versions

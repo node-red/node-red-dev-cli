@@ -3,9 +3,11 @@ const semver = require('semver');
 const { getJSON } = require('./request')
 const officialnodes = require('../officalnodes.json')
 
+// Only needed by the P02 check, which is currently disabled
+// eslint-disable-next-line no-unused-vars
 function isGitUrl(str) {
   //var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\.git)(\/?|\#[-\d\w._]+?)$/;
-  var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\/?|\#[-\d\w._]+?)$/;
+  var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\/?|#[-\d\w._]+?)$/;
   return regex.test(str);
 };
   
@@ -16,7 +18,7 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     // programmatically we don't cache previous versions
     delete require.cache[require.resolve(path+'/package.json')]
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
         cli.log('    ---Validating Package---')
         cli.log(`   ${package.name}@${package.version}`)  
         scorecard.package = {'name' : package.name, 'version' : package.version}  
@@ -24,7 +26,7 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
       })
     .then(() => {
         //MUST Have a License P01
-        if (package.hasOwnProperty('license')){
+        if (Object.hasOwn(package, 'license')){
             cli.log(`✅ Package is ${package.license} licensed`)
             scorecard.P01 = {'test' : true, 'license' : package.license}
         } else {
@@ -34,7 +36,7 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
       })
       .then(() => {
         //MUST Have Repository or Bugs url/email P03
-        if (package.hasOwnProperty('repository') || package.hasOwnProperty('bugs')){
+        if (Object.hasOwn(package, 'repository') || Object.hasOwn(package, 'bugs')){
             cli.log(`✅ Repository/Bugs Link Supplied`)
             scorecard.P03 = {'test' : true}
         } else {
@@ -146,11 +148,10 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
             }
             return similar
         })
-        scorecard.P08.test = !test
     })
     .then(() => {
        //MUST have Node-RED in keywords P05
-    if (package.hasOwnProperty('keywords') && package.keywords.includes('node-red')){
+    if (Object.hasOwn(package, 'keywords') && package.keywords.includes('node-red')){
         cli.log(`✅ Node-RED Keyword Found`)
         scorecard.P05 = { 'test' : true}
     } else {
@@ -160,7 +161,7 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     })
     .then(() => {
       //SHOULD declare min node-red version in node-red P06
-        if (package['node-red'].hasOwnProperty('version')){
+        if (Object.hasOwn(package['node-red'], 'version')){
             return getJSON('https://registry.npmjs.org/node-red')
             .then(metadata => {
             let tags = metadata['dist-tags']
@@ -198,10 +199,10 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     })
     .then(() => {
         //SHOULD declare min node version in engines P07
-        if ( package.hasOwnProperty('engines') && package.engines.hasOwnProperty('node')){
+        if ( Object.hasOwn(package, 'engines') && Object.hasOwn(package.engines, 'node')){
             return getJSON('https://registry.npmjs.org/node-red')
             .then(metadata => {
-                nminversion = semver.minVersion(metadata.versions[metadata["dist-tags"].latest].engines.node)
+                const nminversion = semver.minVersion(metadata.versions[metadata["dist-tags"].latest].engines.node)
                 if  (semver.satisfies(nminversion, package.engines.node)){
                     cli.log(`✅ Compatible NodeJS Version found ${nminversion}`)
                     scorecard.P07 = { 'test' : true}

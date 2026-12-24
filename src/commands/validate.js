@@ -6,12 +6,6 @@ const fs = require('fs');
 const checkdeps = require('../libs/checkdeps');
 const p = require('path');
 
-function parsePackage(i){
-  
-  return [n,v]
-}
-
-
 class ValidateCommand extends Command {
   async run() {
     const {flags} = await this.parse(ValidateCommand)
@@ -61,15 +55,15 @@ class ValidateCommand extends Command {
       // programmatically we don't cache previous versions
       delete require.cache[require.resolve(path+'/package.json')]
 
-      if (!pkg['node-red'].hasOwnProperty('nodes')){ //If no nodes declared skip node validation (could be a plugin)
+      if (!Object.hasOwn(pkg['node-red'], 'nodes')){ //If no nodes declared skip node validation (could be a plugin)
         cli.warn('No nodes declared in package.json')
         return(scorecard)
       } else{
-        return checknodes(path, cli, scorecard, npm_metadata)
+        return checknodes(path, cli, scorecard)
       }
     })
     .then(scorecard => {
-      return checkdeps(path, cli, scorecard, npm_metadata)
+      return checkdeps(path, cli, scorecard)
     })
     .then(() => {
       if (flags.output){

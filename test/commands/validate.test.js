@@ -228,7 +228,6 @@ describe('validate', () => {
         const src = path.join(tmp, 'src', version)
         const file = path.join(tmp, `${version}.tgz`)
         writePackage(path.join(src, 'package'), {...versions[version], pkg: {name, version}})
-        // eslint-disable-next-line no-await-in-loop
         await tar.c({gzip: true, file, cwd: src}, ['package'])
         const url = `/${name}/-/${version}.tgz`
         tarballs[url] = fs.readFileSync(file)
