@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- **P06** and **P07** warn, rather than fail, if no Node-RED or Node.js version is declared. In the
+  scorecard file, they now have `warn: true` as well as `test: false`.
+
 ## 0.2.0
 
 ### Breaking changes
