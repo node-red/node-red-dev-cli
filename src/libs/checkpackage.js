@@ -1,14 +1,6 @@
-const os = require('os')
-const fs = require('fs');
-const { t } = require('tar');
 const semver = require('semver');
-const p = require('path')
 //const nodegit = require('nodegit');
 const axios = require('axios')
-const readline = require('readline').createInterface({
-    input: process.stdin,
-    output: process.stdout
-  });
 const officialnodes = require('../officalnodes.json')
 
 function isGitUrl(str) {
