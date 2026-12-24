@@ -8,22 +8,21 @@
   },
   "bugs": "https://github.com/node-red/node-red-dev/issues",
   "dependencies": {
-    "@oclif/command": "^1.8.36",
-    "@oclif/config": "^1.18.17",
-    "@oclif/plugin-help": "^3.3.1",
+    "@oclif/core": "^5.1.20",
+    "@oclif/plugin-help": "^7.0.16",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",
     "semver": "^7.8.6",
     "tar": "^8.2.0"
   },
   "devDependencies": {
-    "@oclif/dev-cli": "^1.26.10",
     "chai": "^4.5.0",
     "eslint": "^5.16.0",
     "eslint-config-oclif": "^3.1.0",
     "mocha": "^12.0.3",
     "nock": "^15.0.7",
-    "nyc": "^18.0.0"
+    "nyc": "^18.0.0",
+    "oclif": "^6.0.22"
   },
   "engines": {
     "node": ">=22.9.0"
@@ -45,13 +44,17 @@
     "bin": "node-red-dev",
     "plugins": [
       "@oclif/plugin-help"
+    ],
+    "additionalVersionFlags": [
+      "-v",
+      "version"
     ]
   },
   "repository": "node-red/node-red-dev-cli",
   "scripts": {
     "lint": "eslint .",
     "postpack": "rm -f oclif.manifest.json",
-    "prepack": "oclif-dev manifest",
+    "prepack": "oclif manifest",
     "test": "nyc mocha --forbid-only \"test/**/*.test.js\""
   },
   "nyc": {

@@ -8,9 +8,6 @@ async function capture(fn) {
       output[stream] += chunk
       const done = typeof encoding === 'function' ? encoding : callback
       if (done) done()
-      // @oclif/command/flush writes an empty string then waits for `drain`,
-      // giving up after 10 seconds if it does not arrive
-      if (chunk === '') process[stream].emit('drain')
       return true
     }
   })

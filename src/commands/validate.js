@@ -1,4 +1,4 @@
-const {Command, flags} = require('@oclif/command')
+const {Command, Flags} = require('@oclif/core')
 const getFromNPM = require('../libs/npmget')
 const checkpackage = require('../libs/checkpackage')
 const checknodes = require('../libs/checknodes')
@@ -14,7 +14,7 @@ function parsePackage(i){
 
 class ValidateCommand extends Command {
   async run() {
-    const {flags} = this.parse(ValidateCommand)
+    const {flags} = await this.parse(ValidateCommand)
     const cli = this
     const npmstring = flags.npm
     let scorecard = {}
@@ -103,10 +103,10 @@ you can also specify a path with --path or a published npm package with --npm.
 `
 
 ValidateCommand.flags = {
-  npm: flags.string({char: 'n', description: 'Name of package on npm to validate'}),
-  path: flags.string({char: 'p', description: 'Path of package  to validate'}),
-  output: flags.string({char: 'o', description: 'Path to write scorecard file to'}),
-  embed: flags.string({char: 'e', description: 'use when running embedded in anothe node app'}),
+  npm: Flags.string({char: 'n', description: 'Name of package on npm to validate'}),
+  path: Flags.string({char: 'p', description: 'Path of package  to validate'}),
+  output: Flags.string({char: 'o', description: 'Path to write scorecard file to'}),
+  embed: Flags.string({char: 'e', description: 'use when running embedded in anothe node app'}),
 }
 
 

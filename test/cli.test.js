@@ -29,10 +29,24 @@ describe('command line', () => {
     })
   }
 
-  it('reports its version', () => {
-    const {status, stdout} = cli('--version')
+  ;['--version', '-v', 'version'].forEach(arg => {
+    it(`reports its version with ${arg}`, () => {
+      const {status, stdout} = cli(arg)
+      expect(status).to.equal(0)
+      expect(stdout).to.contain(`node-red-dev/${version}`)
+    })
+  })
+
+  it('lists its commands', () => {
+    const {status, stdout} = cli('help')
     expect(status).to.equal(0)
-    expect(stdout).to.contain(`node-red-dev/${version}`)
+    expect(stdout).to.contain('validate')
+  })
+
+  it('rejects unknown flags', () => {
+    const {status, stderr} = cli('validate', '--unknown')
+    expect(status).to.not.equal(0)
+    expect(stderr).to.contain('--unknown')
   })
 
   it('describes the validate options', () => {
