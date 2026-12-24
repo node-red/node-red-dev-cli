@@ -1,11 +1,4 @@
-const os = require('os')
 const fs = require('fs');
-const p = require('path')
-const axios = require('axios')
-const readline = require('readline').createInterface({
-    input: process.stdin,
-    output: process.stdout
-  });
 const npmls = require('npm-remote-ls').ls;
 const npmls_config = require('npm-remote-ls').config
 npmls_config({
@@ -13,10 +6,7 @@ npmls_config({
     optional: false
 })
 
-const { resolve } = require('path');
-const util = require('util');
 const npmCheck = require('npm-check');
-const { consumers } = require('stream');
 const semver = require('semver');
 
 function checkdeps(path, cli, scorecard, npm_metadata) {
