@@ -31,8 +31,6 @@ describe('flow-library integration', () => {
   function scorecard() {
     return capture(() =>
       nodeRedDev.run(['validate', '-p', nodePath, '-o', output, '-e', 'true'])
-      // flow-library relies on this being installed as a dependency of node-red-dev
-      .then(require('@oclif/command/flush'))
       .then(() => JSON.parse(fs.readFileSync(output)))
     )
   }
@@ -98,6 +96,7 @@ describe('flow-library integration', () => {
     const {error} = await scorecard()
     expect(error).to.be.an('error')
     expect(error.message).to.contain('package.json')
+    expect(process.exitCode, 'exit code of the calling process').to.equal(undefined)
     expect(fs.existsSync(output)).to.equal(false)
   })
 
