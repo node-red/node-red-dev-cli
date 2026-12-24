@@ -48,9 +48,8 @@ describe('validate', () => {
       P03: { test: true },
       P04: { test: true },
       P05: { test: true },
-      P06: { test: true, versions: ['4.1.0', '5.0.0'] },
+      P06: { test: true, version: '>=4.0.0' },
       P07: { test: true, version: '>=18' },
-      P08: { test: true },
       N01: { test: true },
       N02: { test: true, nodes: ['example-node'] },
       D01: { test: true, total: 1 },
@@ -77,8 +76,11 @@ describe('validate', () => {
     })
 
     it('P04 fails for an unscoped name using the node-red prefix', async () => {
-      const { card } = await validate({ pkg: { name: 'node-red-example' } })
+      const { card, stderr } = await validate({ pkg: { name: 'node-red-example' } })
       expect(card.P04).to.deep.equal({ test: false })
+      // Not to use node-red-contrib, as that would fail as well
+      expect(stderr).to.contain('scoped name')
+      expect(stderr).to.not.contain('node-red-contrib')
     })
 
     it('P04 accepts an official node', async () => {
@@ -86,44 +88,87 @@ describe('validate', () => {
       expect(card.P04).to.deep.equal({ test: true })
     })
 
+    it('P04 warns for an unscoped name that has not been published before', async () => {
+      const { card, stderr } = await validate({ pkg: { name: 'node-red-contrib-new' } })
+      expect(card.P04).to.deep.equal({ test: false, warn: true })
+      expect(stderr).to.contain('scoped name')
+    })
+
+    // Validates a local copy of a package that is already on npm
+    async function published(name, created) {
+      mockNetwork({ packages: { [name]: manifest(name, { '1.0.0': {} }, { time: { created } }) } })
+      return run(['-p', writePackage(path.join(tmp, 'pkg'), { pkg: { name } })])
+    }
+
+    it('P04 accepts an unscoped name first published before scoped names were asked for', async () => {
+      const { card } = await published('node-red-contrib-old', '2022-01-30T23:59:59.000Z')
+      expect(card.P04).to.deep.equal({ test: true })
+    })
+
+    it('P04 warns for an unscoped name first published since then', async () => {
+      const { card } = await published('node-red-contrib-newer', '2022-01-31T00:00:00.000Z')
+      expect(card.P04).to.deep.equal({ test: false, warn: true })
+    })
+
+    it('P04 fails for an old package using the node-red prefix', async () => {
+      const { card } = await published('node-red-old', '2020-01-01T00:00:00.000Z')
+      expect(card.P04).to.deep.equal({ test: false })
+    })
+
+    it('P04 passes when the first publish date is missing', async () => {
+      const { card } = await published('node-red-contrib-undated', undefined)
+      expect(card.P04).to.deep.equal({ test: true })
+    })
+
+    it('P04 passes when the first publish date cannot be looked up', async () => {
+      mockNetwork({ failures: { 'node-red-contrib-unknown': 503 } })
+      const { card, stderr } = await run(['-p', writePackage(path.join(tmp, 'pkg'), { pkg: { name: 'node-red-contrib-unknown' } })])
+      expect(card.P04).to.deep.equal({ test: true })
+      expect(stderr).to.contain('Unable to find when')
+    })
+
     it('P05 fails without the node-red keyword', async () => {
       const { card } = await validate({ pkg: { keywords: [] } })
       expect(card.P05).to.deep.equal({ test: false })
     })
 
-    it('P06 lists only the compatible Node-RED versions', async () => {
-      const { card } = await validate({ pkg: { 'node-red': { version: '>=5.0.0', nodes: {} } } })
-      expect(card.P06).to.deep.equal({ test: true, versions: ['5.0.0'] })
+    function nodeRedVersion(version) {
+      return validate({ pkg: { 'node-red': { version, nodes: {} } } })
+    }
+
+    it('P06 accepts any version without a maximum', async () => {
+      for (const version of ['>=1.0.0', '>=99.0.0', '*', '^3.0.0 || >=4.1.0']) {
+        const { card } = await nodeRedVersion(version)
+        expect(card.P06).to.deep.equal({ test: true, version })
+      }
     })
 
-    it('P06 fails when no current Node-RED version is compatible', async () => {
-      const { card } = await validate({ pkg: { 'node-red': { version: '<4.0.0', nodes: {} } } })
-      expect(card.P06).to.deep.equal({ test: false })
+    it('P06 warns when a maximum version is set', async () => {
+      for (const version of ['<5.0.0', '>=3.0.0 <5', '^4.0.0', '4.x', '4.1.0', '^3.0.0 || ^4.0.0']) {
+        const { card } = await nodeRedVersion(version)
+        expect(card.P06).to.deep.equal({ test: false, warn: true, version })
+      }
     })
 
-    it('P06 fails when no Node-RED version is declared', async () => {
-      const { card } = await validate({ pkg: { 'node-red': { nodes: {} } } })
-      expect(card.P06).to.deep.equal({ test: false })
+    it('P06 fails when no usable Node-RED version is declared', async () => {
+      for (const version of [undefined, '', 'not a version']) {
+        const { card } = await nodeRedVersion(version)
+        expect(card.P06).to.deep.equal({ test: false })
+      }
     })
 
-    it('P07 fails when the minimum Node version of Node-RED is not supported', async () => {
-      const { card } = await validate({ pkg: { engines: { node: '<20' } } })
-      expect(card.P07).to.deep.equal({ test: false, version: '<20' })
+    it('P07 accepts any Node version', async () => {
+      for (const node of ['>=24', '<20']) {
+        const { card } = await validate({ pkg: { engines: { node } } })
+        expect(card.P07).to.deep.equal({ test: true, version: node })
+      }
     })
 
-    it('P07 fails when no Node version is declared', async () => {
-      const { card } = await validate({ pkg: { engines: undefined } })
-      expect(card.P07).to.deep.equal({ test: false })
-    })
-
-    it('P08 fails when another package has the same name in a different scope', async () => {
-      const { card } = await validate({ pkg: { name: '@acme/node-red-taken' } })
-      expect(card.P08).to.deep.equal({ test: false, similar: ['@other/node-red-taken'] })
-    })
-
-    it('P08 ignores the entry for the package itself', async () => {
-      const { card } = await validate({ pkg: { name: '@other/node-red-taken' } })
-      expect(card.P08).to.deep.equal({ test: true })
+    it('P07 fails when no usable Node version is declared', async () => {
+      for (const engines of [undefined, {}, { node: 'not a version' }]) {
+        const { card } = await validate({ pkg: { engines } })
+        expect(card.P07).to.deep.equal({ test: false })
+      }
     })
 
     it('handles a package.json with no node-red section', async () => {
@@ -263,7 +308,7 @@ describe('validate', () => {
       expect(card.package.version).to.equal('1.0.0')
     })
 
-    it('does not require a scoped name for packages created before February 2022', async () => {
+    it('does not require a scoped name for packages created before 31 January 2022', async () => {
       const extra = { time: { created: '2020-01-01T00:00:00.000Z' } }
       await publish('node-red-contrib-example', { '1.0.0': {} }, extra)
       const { card, stderr } = await run(['-n', 'node-red-contrib-example'])

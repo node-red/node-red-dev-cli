@@ -43,8 +43,9 @@ const CATALOGUE = {
 
 // `packages` adds to, or replaces, entries in the mocked registry.
 // `tarballs` maps a registry path to the Buffer served for it.
+// `failures` maps a package name to the error status returned for it.
 // `beforeCatalogue` can return a promise to delay the catalogue response.
-function mockNetwork({ packages = {}, tarballs = {}, catalogueStatus = 200, beforeCatalogue = () => {} } = {}) {
+function mockNetwork({ packages = {}, tarballs = {}, failures = {}, catalogueStatus = 200, beforeCatalogue = () => {} } = {}) {
   const registry = { ...REGISTRY, ...packages }
   nock.disableNetConnect()
 
@@ -56,6 +57,8 @@ function mockNetwork({ packages = {}, tarballs = {}, catalogueStatus = 200, befo
       if (tarballs[path]) {
         return [200, tarballs[path], { 'content-type': 'application/octet-stream' }]
       }
+      const failure = failures[path.slice(1)]
+      if (failure) return [failure, { error: 'Failed' }]
       const doc = registry[path.slice(1)]
       return doc ? [200, doc] : [404, { error: 'Not found' }]
     })

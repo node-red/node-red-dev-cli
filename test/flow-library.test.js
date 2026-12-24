@@ -54,7 +54,6 @@ describe('flow-library integration', () => {
       'P05',
       'P06',
       'P07',
-      'P08',
       'N01',
       'N02',
       'D01',

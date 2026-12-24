@@ -8,7 +8,6 @@
 - [P05 Node-RED Keyword](P05.md)
 - [P06 Min node-red version](P06.md)
 - [P07 Min node version](P07.md)
-- [P08 Similar Names](P08.md)
 
 ## Node Checks
 
