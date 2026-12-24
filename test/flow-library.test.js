@@ -56,8 +56,7 @@ describe('flow-library integration', () => {
     rules.forEach(rule => expect(result[rule].test, rule).to.be.a('boolean'))
   })
 
-  // Bug: npm-check loads package.json with require(), leaving it in the cache
-  it.skip('does not cache package.json between runs', async () => {
+  it('does not cache package.json between runs', async () => {
     mockNetwork()
     writePackage(nodePath)
     await scorecard()

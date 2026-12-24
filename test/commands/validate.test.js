@@ -176,10 +176,36 @@ describe('validate', () => {
       expect(card.D02).to.deep.equal({test: false, packages: ['agent-base@5.1.1']})
     })
 
-    // Bug: only the first dependency is checked
-    it.skip('D02 checks every dependency', async () => {
+    it('D02 checks every dependency', async () => {
       const {card} = await validate({pkg: {dependencies: {'dep-current': '^1.0.0', 'dep-incompatible': '^1.0.0'}}})
       expect(card.D02).to.deep.equal({test: false, packages: ['agent-base@5.1.1']})
+    })
+
+    it('D02 follows nested and circular dependencies, listing each package once', async () => {
+      const {card} = await validate({pkg: {dependencies: {'dep-nested': '^1.0.0', 'dep-incompatible': '^1.0.0'}}})
+      expect(card.D02).to.deep.equal({test: false, packages: ['agent-base@5.1.1']})
+    })
+
+    it('D02 checks the real package behind an alias', async () => {
+      const {card} = await validate({pkg: {dependencies: {renamed: 'npm:agent-base@^5.0.0'}}})
+      expect(card.D02).to.deep.equal({test: false, packages: ['agent-base@5.1.1']})
+    })
+
+    it('D02 warns about dependencies it cannot look up, but checks the rest', async () => {
+      const dependencies = {missing: '^1.0.0', git: 'github:acme/dep', 'dep-current': '^9.0.0', 'dep-incompatible': 'latest'}
+      const {card, stderr} = await validate({pkg: {dependencies}})
+      expect(card.D02).to.deep.equal({test: false, packages: ['agent-base@5.1.1']})
+      ;['missing@^1.0.0', 'git@github:acme/dep', 'dep-current@^9.0.0'].forEach(item => expect(stderr).to.contain(item))
+    })
+
+    it('D03 fails for a dependency that is not on npm', async () => {
+      const {card} = await validate({pkg: {dependencies: {missing: '^1.0.0'}}})
+      expect(card.D03).to.deep.equal({test: false, packages: ['missing']})
+    })
+
+    it('D03 ignores dependencies that do not use a version range', async () => {
+      const {card} = await validate({pkg: {dependencies: {'dep-outdated': 'github:acme/dep'}}})
+      expect(card.D03).to.deep.equal({test: true})
     })
 
     it('D03 fails when the latest version is outside the declared range', async () => {

@@ -1,7 +1,7 @@
-async function get(url) {
+async function get(url, headers) {
   let response
   try {
-    response = await fetch(url)
+    response = await fetch(url, {headers})
   } catch (error) {
     // fetch reports every network problem as 'fetch failed', with the reason in cause
     const reason = (error.cause && (error.cause.message || error.cause.code)) || error.message
@@ -15,8 +15,8 @@ async function get(url) {
   return response
 }
 
-async function getJSON(url) {
-  return (await get(url)).json()
+async function getJSON(url, headers) {
+  return (await get(url, headers)).json()
 }
 
 async function getBuffer(url) {
