@@ -1,6 +1,6 @@
 const semver = require('semver');
 //const nodegit = require('nodegit');
-const axios = require('axios')
+const { getJSON } = require('./request')
 const officialnodes = require('../officalnodes.json')
 
 function isGitUrl(str) {
@@ -129,9 +129,9 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
         const name = package.name.split('/').slice(-1) // Package name without scope
         let similar = false
         let similarlist = []
-        return axios.get('https://catalogue.nodered.org/catalogue.json')
-        .then(response => {               
-            response.data.modules.forEach((m) => {
+        return getJSON('https://catalogue.nodered.org/catalogue.json')
+        .then(catalogue => {
+            catalogue.modules.forEach((m) => {
                 if (name.includes(m.id.split('/').slice(-1))){
                     cli.warn(`P08 Similar named package found at ${m.id}`)
                     similar = true
@@ -161,9 +161,9 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     .then(() => {
       //SHOULD declare min node-red version in node-red P06
         if (package['node-red'].hasOwnProperty('version')){
-            return axios.get('https://registry.npmjs.org/node-red')
-            .then(response => {
-            let tags = response.data['dist-tags']
+            return getJSON('https://registry.npmjs.org/node-red')
+            .then(metadata => {
+            let tags = metadata['dist-tags']
             let supportedRegex = new RegExp('.*maintenance.*|^latest$') // check which versions have a latest or maintenance tag
             let versions = []
             Object.keys(tags).forEach(t => {
@@ -199,9 +199,9 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     .then(() => {
         //SHOULD declare min node version in engines P07
         if ( package.hasOwnProperty('engines') && package.engines.hasOwnProperty('node')){
-            return axios.get('https://registry.npmjs.org/node-red')
-            .then(response => {               
-                nminversion = semver.minVersion(response.data.versions[response.data["dist-tags"].latest].engines.node)
+            return getJSON('https://registry.npmjs.org/node-red')
+            .then(metadata => {
+                nminversion = semver.minVersion(metadata.versions[metadata["dist-tags"].latest].engines.node)
                 if  (semver.satisfies(nminversion, package.engines.node)){
                     cli.log(`✅ Compatible NodeJS Version found ${nminversion}`)
                     scorecard.P07 = { 'test' : true}

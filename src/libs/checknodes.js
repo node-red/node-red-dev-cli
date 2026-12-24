@@ -1,7 +1,7 @@
 const acorn = require('acorn');
 const walk = require("acorn-walk");
 const fs = require("fs");
-const axios = require('axios')
+const { getJSON } = require('./request')
 const pth = require("path");
 const util = require('util');
 
@@ -159,9 +159,9 @@ function checknodes(path, cli, scorecard, npm_metadata) {
         // Nodes SHOULD use unique names N01
         const mynodes = Object.keys(defs)
         scorecard.N01 = {test : true, nodes : []}
-        return axios.get('https://catalogue.nodered.org/catalogue.json')
-        .then(response => {
-            response.data.modules.forEach((m) => {
+        return getJSON('https://catalogue.nodered.org/catalogue.json')
+        .then(catalogue => {
+            catalogue.modules.forEach((m) => {
                 m.types.forEach((nodename) => {
                     if (mynodes.includes(nodename) && m.id != package.name){
                         scorecard.N01.test = false

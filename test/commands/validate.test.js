@@ -238,12 +238,51 @@ describe('validate', () => {
       expect(stderr).to.not.contain('scoped name')
     })
 
-    // Bug: the download directory is reused without being emptied
-    it.skip('does not see files left over from another version', async () => {
+    it('does not see files left over from another version', async () => {
       await publish('node-red-contrib-example', {'1.0.0': {}, '1.1.0': {examples: []}})
       await run(['-n', 'node-red-contrib-example@1.0.0'])
       const {card} = await run(['-n', 'node-red-contrib-example@1.1.0'])
       expect(card.N02).to.deep.equal({test: false})
+    })
+
+    it('removes the download when it has finished', async () => {
+      await publish('@acme/node-red-example', {'1.0.0': {}})
+      await run(['-n', '@acme/node-red-example'])
+      expect(fs.readdirSync(process.env.TMPDIR)).to.deep.equal([])
+    })
+
+    describe('errors', () => {
+      async function failure(args) {
+        const {error} = await capture(() => nodeRedDev.run(['validate', ...args, '-e', 'true']))
+        expect(error).to.be.an('error')
+        expect(fs.readdirSync(process.env.TMPDIR)).to.deep.equal([])
+        return error.message
+      }
+
+      it('reports a package that does not exist', async () => {
+        mockNetwork()
+        expect(await failure(['-n', 'missing'])).to.contain('Package missing not found')
+      })
+
+      it('reports a version that does not exist', async () => {
+        await publish('@acme/node-red-example', {'1.0.0': {}})
+        expect(await failure(['-n', '@acme/node-red-example@9.9.9'])).to.contain('Version 9.9.9')
+      })
+
+      it('reports a tarball that cannot be downloaded', async () => {
+        const docs = {'1.0.0': {dist: {tarball: 'https://registry.npmjs.org/gone.tgz'}}}
+        mockNetwork({packages: {example: manifest('example', docs)}})
+        expect(await failure(['-n', 'example'])).to.contain('404')
+      })
+
+      it('reports a tarball that cannot be extracted', async () => {
+        const docs = {'1.0.0': {dist: {tarball: 'https://registry.npmjs.org/bad.tgz'}}}
+        mockNetwork({
+          packages: {example: manifest('example', docs)},
+          tarballs: {'/bad.tgz': Buffer.from('not a tarball')},
+        })
+        await failure(['-n', 'example'])
+      })
     })
   })
 })
