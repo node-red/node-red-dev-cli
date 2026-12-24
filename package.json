@@ -6,7 +6,7 @@
   "bin": {
     "node-red-dev": "./bin/run"
   },
-  "bugs": "https://github.com/node-red/node-red-dev/issues",
+  "bugs": "https://github.com/node-red/node-red-dev-cli/issues",
   "dependencies": {
     "@oclif/core": "^5.1.20",
     "@oclif/plugin-help": "^7.0.16",
@@ -57,7 +57,8 @@
     "lint": "eslint .",
     "postpack": "rm -f oclif.manifest.json",
     "prepack": "oclif manifest",
-    "test": "nyc mocha --forbid-only \"test/**/*.test.js\""
+    "test": "nyc mocha --forbid-only \"test/**/*.test.js\"",
+    "readme": "oclif readme"
   },
   "nyc": {
     "all": true,

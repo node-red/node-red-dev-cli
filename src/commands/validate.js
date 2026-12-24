@@ -87,17 +87,17 @@ class ValidateCommand extends Command {
   }
 }
 
-ValidateCommand.description = `Run the full suite of Validation tests
-...
-By default the tool will look in the current folder for a package, 
+ValidateCommand.description = `Run the full suite of validation tests
+
+By default the tool will look in the current folder for a package,
 you can also specify a path with --path or a published npm package with --npm.
 `
 
 ValidateCommand.flags = {
   npm: Flags.string({ char: 'n', description: 'Name of package on npm to validate' }),
-  path: Flags.string({ char: 'p', description: 'Path of package  to validate' }),
+  path: Flags.string({ char: 'p', description: 'Path of package to validate' }),
   output: Flags.string({ char: 'o', description: 'Path to write scorecard file to' }),
-  embed: Flags.string({ char: 'e', description: 'use when running embedded in anothe node app' }),
+  embed: Flags.string({ char: 'e', description: 'Use when running embedded in another Node.js app' }),
 }
 
 module.exports = ValidateCommand
