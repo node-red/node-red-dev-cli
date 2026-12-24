@@ -214,10 +214,10 @@ describe('validate', () => {
       }
     })
 
-    it('P06 fails when no usable Node-RED version is declared', async () => {
+    it('P06 warns when no usable Node-RED version is declared', async () => {
       for (const version of [undefined, '', 'not a version']) {
         const { card } = await nodeRedVersion(version)
-        expect(card.P06).to.deep.equal({ test: false })
+        expect(card.P06).to.deep.equal({ test: false, warn: true })
       }
     })
 
@@ -228,16 +228,16 @@ describe('validate', () => {
       }
     })
 
-    it('P07 fails when no usable Node version is declared', async () => {
+    it('P07 warns when no usable Node version is declared', async () => {
       for (const engines of [undefined, {}, { node: 'not a version' }]) {
         const { card } = await validate({ pkg: { engines } })
-        expect(card.P07).to.deep.equal({ test: false })
+        expect(card.P07).to.deep.equal({ test: false, warn: true })
       }
     })
 
     it('handles a package.json with no node-red section', async () => {
       const { card, stderr } = await validate({ pkg: { 'node-red': undefined } })
-      expect(card.P06).to.deep.equal({ test: false })
+      expect(card.P06).to.deep.equal({ test: false, warn: true })
       expect(card).to.not.have.any.keys('N01', 'N02')
       expect(card).to.include.all.keys('P07', 'D01', 'D02', 'D03')
       expect(stderr).to.contain('No nodes declared')

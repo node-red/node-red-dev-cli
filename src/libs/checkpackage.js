@@ -152,9 +152,9 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
       const version = package['node-red']?.version
       if (!version || semver.validRange(version) === null) {
         cli.warn('P06 Node-RED version compatibility not declared')
-        scorecard.P06 = { test: false }
+        scorecard.P06 = { test: false, warn: true }
       } else if (!semver.satisfies(ANY_FUTURE_VERSION, version)) {
-        // Not a failure, but the package will need updating for a future Node-RED release
+        // The package will need updating for a future Node-RED release
         cli.warn(`P06 Node-RED version sets a maximum version: ${version}`)
         scorecard.P06 = { test: false, warn: true, version }
       } else {
@@ -167,7 +167,7 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
       const version = package.engines?.node
       if (!version || semver.validRange(version) === null) {
         cli.warn('P07 Node version not declared in engines')
-        scorecard.P07 = { test: false }
+        scorecard.P07 = { test: false, warn: true }
       } else {
         cli.log(`✅ Node version declared: ${version}`)
         scorecard.P07 = { test: true, version }
