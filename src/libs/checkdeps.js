@@ -1,117 +1,80 @@
-const fs = require('fs');
-const npmls = require('npm-remote-ls').ls;
-const npmls_config = require('npm-remote-ls').config
-npmls_config({
-    development: false,
-    optional: false
-})
-
-const npmCheck = require('npm-check');
 const semver = require('semver');
+const Registry = require('./registry');
+const badpackages = require('../badpackages.json');
 
-function checkdeps(path, cli, scorecard, npm_metadata) {
+async function checkdeps(path, cli, scorecard, npm_metadata) {
     const package = require(path+'/package.json');
     // Remove the file from the module-cache so if we're being run
     // programmatically we don't cache previous versions
     delete require.cache[require.resolve(path+'/package.json')]
 
-    return new Promise((resolve, reject) => {
-        cli.log('    ---Validating Dependencies---')    
-        resolve();
-      })
-    .then(() => {
-        // Should have 6 or less dependencies D01
-        // 6 is based on the 95th percentile of all packages in catalog at Oct 2021, use https://flows.nodered.org/flow/df33d0171d3d095d7c7b70169b9aa759 to recalculate
-        let depcount
-        if (package.hasOwnProperty('dependencies')){
-            depcount = Object.keys(package.dependencies).length
-        } else {
-            depcount = 0
-        }
-    
-        if (depcount <= 6) {
-            cli.log(`✅ Package has ${depcount} dependencies`)
-            scorecard.D01 = {'test' : true}
-            scorecard.D01.total = depcount
-        } else {
-            cli.warn(`D01 Package has a large number of dependencies (${depcount})`)
-            scorecard.D01 = {'test' : false}
-            scorecard.D01.total = depcount
-        }
-      })
-    .then(() => {
-        //Check dependency tree doesn't contain known incompatible packages
-        scorecard.D02 = {'test' : true, packages : []}
-        if (!package.hasOwnProperty('dependencies')){
-            package.dependencies = []
-        }
-        //return axios.get('https://s3.sammachin.com/badpackages.json') // TODO Move to a node-red domain
-        // for now use a local badpacakges file
-        return new Promise((resolve, reject) => {
-            let response = {}
-            response = JSON.parse(fs.readFileSync(__dirname+'/../badpackages.json'));
-            resolve(response);
-          })
-        // end 
-        .then(response => {
-            const badpackages = response
-            for (const [name, version] of Object.entries(package.dependencies)) {
-                return new Promise((resolve, reject) => {
-                    npmls(name, version, true, function(list) {
-                        list.forEach(i => {
-                            if (i.indexOf('@') == 0) {
-                                n = '@'+i.split('@')[1]
-                                v = i.split('@')[2]
-                            } else{
-                                n = i.split('@')[0]
-                                v = i.split('@')[1]
-                            }
-                            if (Object.keys(badpackages).includes(n) && semver.satisfies(v, badpackages[n])){
-                                cli.warn(`D02 Incompatible package ${i} found as dependency of ${name}`)
-                                scorecard.D02.test = false
-                                scorecard.D02.packages.push(i)
-                                //return
-                            }           
-                        });
-                        resolve()
-                    });
-                })
-                }
-            
-        })
-        .then(() => {
-            if (scorecard.D02.test) {
-                cli.log((`✅ No incompatible packages found in dependency tree`))
-                delete scorecard.D02.packages
-            }
-            return
-        }) 
-    })
-    .then(() => {
-        // Check if dependencies are out of date
-        scorecard.D03 = {'test' : true, packages : []}
-        return npmCheck({cwd: path, skipUnused: true, ignoreDev: true})
-           .then(currentState => {
-                currentState.get('packages').forEach((dep) => {
-                    if (!dep.easyUpgrade){
-                        cli.warn(`D03 ${dep.moduleName} is not at latest version, package.json specifies: ${dep.packageJson}, latest is: ${dep.latest}`)
-                        scorecard.D03.test = false
-                        scorecard.D03.packages.push(dep.moduleName)
-                    }
-                })
-                if (scorecard.D03.test) {
-                    cli.log((`✅ All prod dependencies using latest versions`))
-                    delete scorecard.D03.packages
-                }
-            })
-    })
-    .then(() => {
-        return scorecard
-    })
-    .catch((e) => {
-        cli.error(e);
-    });
+    const registry = new Registry()
+    const dependencies = Object.entries(package.dependencies || {})
 
+    cli.log('    ---Validating Dependencies---')
+
+    // Should have 6 or less dependencies D01
+    // 6 is based on the 95th percentile of all packages in catalog at Oct 2021, use https://flows.nodered.org/flow/df33d0171d3d095d7c7b70169b9aa759 to recalculate
+    const depcount = dependencies.length
+    if (depcount <= 6) {
+        cli.log(`✅ Package has ${depcount} dependencies`)
+    } else {
+        cli.warn(`D01 Package has a large number of dependencies (${depcount})`)
+    }
+    scorecard.D01 = {'test' : depcount <= 6, total : depcount}
+
+    // Check dependency tree doesn't contain known incompatible packages D02
+    const incompatible = new Set()
+    const unchecked = new Set()
+    const trees = await Promise.all(dependencies.map(([name, spec]) => {
+        return registry.tree(name, spec, (name, spec, error) => {
+            unchecked.add(`${name}@${spec} (${error.message})`)
+        })
+    }))
+    unchecked.forEach(item => cli.warn(`D02 Unable to check dependency ${item}`))
+    trees.forEach((tree, i) => {
+        tree.forEach(({id, name, version}) => {
+            if (Object.hasOwn(badpackages, name) && semver.satisfies(version, badpackages[name])) {
+                cli.warn(`D02 Incompatible package ${id} found as dependency of ${dependencies[i][0]}`)
+                incompatible.add(id)
+            }
+        })
+    })
+    if (incompatible.size === 0) {
+        cli.log(`✅ No incompatible packages found in dependency tree`)
+        scorecard.D02 = {'test' : true}
+    } else {
+        scorecard.D02 = {'test' : false, packages : [...incompatible]}
+    }
+
+    // Check if dependencies are out of date D03
+    const outdated = []
+    for (const [name, spec] of dependencies) {
+        // Ignore anything that isn't a version range, such as a git url
+        if (semver.validRange(spec) === null) {
+            continue
+        }
+        let latest
+        try {
+            latest = (await registry.get(name))['dist-tags'].latest
+        } catch (error) {
+            cli.warn(`D03 Unable to find the latest version of ${name}: ${error.message}`)
+            outdated.push(name)
+            continue
+        }
+        if (!semver.satisfies(latest, spec)) {
+            cli.warn(`D03 ${name} is not at latest version, package.json specifies: ${spec}, latest is: ${latest}`)
+            outdated.push(name)
+        }
+    }
+    if (outdated.length === 0) {
+        cli.log(`✅ All prod dependencies using latest versions`)
+        scorecard.D03 = {'test' : true}
+    } else {
+        scorecard.D03 = {'test' : false, packages : outdated}
+    }
+
+    return scorecard
 }
 
 module.exports = checkdeps

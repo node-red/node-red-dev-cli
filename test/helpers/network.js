@@ -29,6 +29,9 @@ const REGISTRY = {
   'dep-outdated': manifest('dep-outdated', {'1.0.0': {}, '2.0.0': {}}),
   // Depends on a package listed in src/badpackages.json
   'dep-incompatible': manifest('dep-incompatible', {'1.0.0': {dependencies: {'agent-base': '^5.0.0'}}}),
+  // Reaches the same package through a chain that loops back on itself
+  'dep-nested': manifest('dep-nested', {'1.0.0': {dependencies: {'dep-loop': '*'}}}),
+  'dep-loop': manifest('dep-loop', {'1.0.0': {dependencies: {'dep-nested': '^1.0.0', 'dep-incompatible': '1.x'}}}),
   'agent-base': manifest('agent-base', {'5.1.1': {}, '7.0.0': {}}),
 }
 
