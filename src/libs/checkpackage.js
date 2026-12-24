@@ -1,15 +1,7 @@
 const semver = require('semver')
-// const nodegit = require('nodegit');
 const { getJSON } = require('./request')
+const { parseRepository, getRepositoryPackage } = require('./repository')
 const officialnodes = require('../officalnodes.json')
-
-// Only needed by the P02 check, which is currently disabled
-// eslint-disable-next-line no-unused-vars
-function isGitUrl(str) {
-  // var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\.git)(\/?|\#[-\d\w._]+?)$/;
-  var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\/?|#[-\d\w._]+?)$/
-  return regex.test(str)
-};
 
 // A range that does not include this must have a maximum version
 const ANY_FUTURE_VERSION = '999999.0.0'
@@ -18,21 +10,47 @@ const ANY_FUTURE_VERSION = '999999.0.0'
 // https://nodered.org/blog/2022/01/31/introducing-scorecard
 const SCOPED_NAMES_FROM = Date.parse('2022-01-31T00:00:00.000Z')
 
+function getMetadata(name) {
+  return getJSON('https://registry.npmjs.org/' + name.replace('/', '%2f'))
+}
+
 // Whether a package was first published after new packages were asked to use a
 // scoped name. If that cannot be determined, it is given the benefit of the doubt.
-async function needsScopedName(name, npm_metadata, cli) {
-  let metadata = npm_metadata
-  if (!metadata) {
-    try {
-      metadata = await getJSON('https://registry.npmjs.org/' + name.replace('/', '%2f'))
-    } catch (error) {
-      // Not on npm, so this will be its first publish
-      if (error.status === 404) return true
-      cli.warn(`P04 Unable to find when ${name} was first published: ${error.message}`)
-      return false
-    }
+async function needsScopedName(name, ownMetadata, cli) {
+  try {
+    return Date.parse((await ownMetadata()).time?.created) >= SCOPED_NAMES_FROM
+  } catch (error) {
+    // Not on npm, so this will be its first publish
+    if (error.status === 404) return true
+    cli.warn(`P04 Unable to find when ${name} was first published: ${error.message}`)
+    return false
   }
-  return Date.parse(metadata.time?.created) >= SCOPED_NAMES_FROM
+}
+
+// Looks for a fork that still points at the repository of the original package.
+// The names can differ for other reasons, such as a monorepo or a rename, so it
+// only counts if the other package is on npm, uses the same repository and is
+// maintained by other people. Throws if that cannot be determined.
+async function findOriginal(package, ownMetadata) {
+  const repository = parseRepository(package.repository)
+  if (!repository) throw new Error('no repository on a supported host')
+  const { name } = await getRepositoryPackage(repository)
+  if (typeof name !== 'string' || !name) throw new Error('the package.json in the repository has no name')
+  if (name.toLowerCase() === package.name.toLowerCase()) return undefined
+
+  let other
+  try {
+    other = await getMetadata(name)
+  } catch (error) {
+    if (error.status === 404) return undefined
+    throw error
+  }
+  const latest = other.versions?.[other['dist-tags']?.latest]
+  if (parseRepository(latest?.repository)?.id !== repository.id) return undefined
+
+  const maintainers = (await ownMetadata()).maintainers?.map(m => m.name)
+  if (!maintainers?.length || !other.maintainers?.length) throw new Error('the maintainers are not known')
+  return other.maintainers.some(m => maintainers.includes(m.name)) ? undefined : name
 }
 
 function checkpackage(path, cli, scorecard, npm_metadata) {
@@ -40,6 +58,13 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
   // Remove the file from the module-cache so if we're being run
   // programmatically we don't cache previous versions
   delete require.cache[require.resolve(path + '/package.json')]
+
+  // Only looked up if a check needs it, and then only once
+  let lookup
+  const ownMetadata = () => {
+    lookup ??= npm_metadata ? Promise.resolve(npm_metadata) : getMetadata(package.name)
+    return lookup
+  }
 
   return new Promise((resolve) => {
     cli.log('    ---Validating Package---')
@@ -67,49 +92,24 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
         scorecard.P03 = { test: false }
       }
     })
-    // Test P02 Disabled pending a more effieint method than nodegit
-    // .then(() => {
-    //     // Check package in repository is the same name as the package.json (check for forks) - This may need more thought and testing P02
-    //    if (package.hasOwnProperty('repository')){
-    //        let repourl = package.repository.url
-    //        let repo = p.basename(repourl)
-    //        const repopath = os.tmpdir()+'/'+repo
-    //        if (!fs.existsSync(repopath)){
-    //            fs.mkdirSync(repopath);
-    //        } else{
-    //            fs.rmSync(repopath+'/', { recursive:true })
-    //        }
-    //        //Fix for repourls that contain credentials eg 'git@github.com:username/project.git'
-    //        if (repourl.indexOf('@') != -1){ repourl = 'https://'+repourl.replace(':', '/').split('@')[1]}
-    //       if (!isGitUrl(repourl)){
-    //            cli.error('Invalid Repository URL: '+ repourl)
-    //        }
-    //        return nodegit.Clone(repourl, repopath)
-    //        .then(function (r){
-    //            if (package.repository.hasOwnProperty('directory')){
-    //                let path = r.workdir()+package.repository.directory
-    //            } else{
-    //                let path = r.workdir()
-    //            }
-    //            let repopackage = require(path+'/package.json')
-    //            delete require.cache[require.resolve(path+'/package.json')]
-    //            if (package.name != repopackage.name){
-    //                cli.warn('P02 Package name does not match package.json in repository')
-    //                scorecard.P02 = {'test' : false}
-    //            } else {
-    //                cli.log('✅ Package Name Matches Repository')
-    //                scorecard.P02 = {'test' : true}
-    //            }
-    //        })
-    //        .catch((e) =>{
-    //            cli.error('P02 Failed to clone git repository '+e)
-    //            scorecard.P02 = {'test' : false}
-    //        })
-    //    } else {
-    //        cli.warn('P02 No Repository listed in package.json')
-    //        scorecard.P02 = {'test' : false}
-    //    }
-    // })
+    .then(async () => {
+      // SHOULD NOT point at the repository of the package it was forked from P02
+      let original
+      try {
+        original = await findOriginal(package, ownMetadata)
+      } catch (error) {
+        // Left out of the scorecard, as there is nothing to say it is wrong
+        cli.log(`   P02 Unable to check the repository: ${error.message}`)
+        return
+      }
+      if (original) {
+        cli.warn(`P02 The repository is for a different package: ${original}`)
+        scorecard.P02 = { test: false, name: original }
+      } else {
+        cli.log('✅ Repository is not for a different package')
+        scorecard.P02 = { test: true }
+      }
+    })
     .then(async () => {
       // P04 Naming
       const scopedRegex = new RegExp('@[a-z\\d][\\w-.]+/[a-z\\d][\\w-.]*')
@@ -122,13 +122,13 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
         scorecard.P04 = { test: true }
       } else if (prefixRegex.test(package.name)) {
         // A new package should use a scoped name rather than switch to node-red-contrib
-        if (await needsScopedName(package.name, npm_metadata, cli)) {
+        if (await needsScopedName(package.name, ownMetadata, cli)) {
           cli.warn('P04 New Packages must not use the node-red prefix in their name, and should use a scoped name')
         } else {
           cli.warn('P04 Packages using the node-red prefix in their name must use node-red-contrib')
         }
         scorecard.P04 = { test: false }
-      } else if (await needsScopedName(package.name, npm_metadata, cli)) {
+      } else if (await needsScopedName(package.name, ownMetadata, cli)) {
         // Not a failure, as a published package cannot be renamed
         cli.warn('P04 New Packages should use a scoped name')
         scorecard.P04 = { test: false, warn: true }

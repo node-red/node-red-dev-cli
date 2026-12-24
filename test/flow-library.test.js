@@ -49,6 +49,7 @@ describe('flow-library integration', () => {
     const rules = Object.keys(result).filter(key => key !== 'package')
     expect(rules).to.have.members([
       'P01',
+      'P02',
       'P03',
       'P04',
       'P05',

@@ -45,6 +45,7 @@ describe('validate', () => {
     expect(card).to.deep.equal({
       package: { name: '@acme/node-red-example', version: '1.0.0' },
       P01: { test: true, license: 'Apache-2.0' },
+      P02: { test: true },
       P03: { test: true },
       P04: { test: true },
       P05: { test: true },
@@ -52,7 +53,7 @@ describe('validate', () => {
       P07: { test: true, version: '>=18' },
       N01: { test: true },
       N02: { test: true, nodes: ['example-node'] },
-      D01: { test: true, total: 1 },
+      D01: { test: true, total: 1, installed: 1 },
       D02: { test: true },
       D03: { test: true },
     })
@@ -63,6 +64,69 @@ describe('validate', () => {
     it('P01 fails without a license', async () => {
       const { card } = await validate({ pkg: { license: undefined } })
       expect(card.P01).to.deep.equal({ test: false })
+    })
+
+    describe('P02', () => {
+      const GITHUB = 'https://raw.githubusercontent.com/'
+      const maintainers = (...names) => names.map(name => ({ name }))
+
+      // Validates @acme/fork, whose repository contains a package called `original`
+      function fork({ own = {}, other = {}, repository = 'original/repo', file = `${GITHUB}original/repo/HEAD/package.json`, contents = { name: 'original' }, ...options } = {}) {
+        mockNetwork({
+          packages: {
+            '@acme/fork': manifest('@acme/fork', { '1.0.0': {} }, { maintainers: maintainers('acme'), ...own }),
+            'original': manifest('original', { '1.0.0': { repository: { url: 'git+https://github.com/Original/repo.git' } } }, { maintainers: maintainers('someone'), ...other }),
+          },
+          repositories: { [file]: contents },
+          ...options,
+        })
+        return run(['-p', writePackage(path.join(tmp, 'pkg'), { pkg: { name: '@acme/fork', repository } })])
+      }
+
+      it('fails for a fork that uses the repository of the original', async () => {
+        const { card } = await fork()
+        expect(card.P02).to.deep.equal({ test: false, name: 'original' })
+      })
+
+      it('passes when the packages share a maintainer', async () => {
+        const { card } = await fork({ other: { maintainers: maintainers('someone', 'acme') } })
+        expect(card.P02).to.deep.equal({ test: true })
+      })
+
+      it('passes when the other package uses a different repository', async () => {
+        const { card } = await fork({ repository: 'acme/repo', file: `${GITHUB}acme/repo/HEAD/package.json` })
+        expect(card.P02).to.deep.equal({ test: true })
+      })
+
+      it('passes when the other name is not on npm', async () => {
+        const { card } = await fork({ contents: { name: 'monorepo' } })
+        expect(card.P02).to.deep.equal({ test: true })
+      })
+
+      it('ignores the case of the name', async () => {
+        const { card } = await fork({ contents: { name: '@ACME/fork' } })
+        expect(card.P02).to.deep.equal({ test: true })
+      })
+
+      it('is left out when there is not enough information', async () => {
+        const cases = [
+          ['no repository', { repository: null }],
+          ['no repository', { repository: 'https://git.example.com/acme/repo' }],
+          ['404', { repository: 'acme/missing' }],
+          ['no name', { contents: {} }],
+          ['JSON', { contents: 'not json' }],
+          ['503', { failures: { original: 503 } }],
+          ['404', { failures: { '@acme/fork': 404 } }],
+          ['maintainers', { own: { maintainers: undefined } }],
+        ]
+        for (const [reason, options] of cases) {
+          restoreNetwork()
+          const { card, stdout } = await fork(options)
+          expect(card, JSON.stringify(options)).to.not.have.property('P02')
+          expect(card).to.have.property('P03')
+          expect(stdout).to.match(new RegExp(`P02 Unable to check.*${reason}`))
+        }
+      })
     })
 
     it('P03 fails without a repository or bugs link', async () => {
@@ -207,21 +271,40 @@ describe('validate', () => {
   describe('dependency checks', () => {
     it('passes when there are no dependencies', async () => {
       const { card } = await validate({ pkg: { dependencies: undefined } })
-      expect(card.D01).to.deep.equal({ test: true, total: 0 })
+      expect(card.D01).to.deep.equal({ test: true, total: 0, installed: 0 })
       expect(card.D02).to.deep.equal({ test: true })
       expect(card.D03).to.deep.equal({ test: true })
     })
 
-    it('D01 allows six dependencies but not seven', async () => {
-      const dependencies = {}
-      for (let i = 1; i <= 6; i++) dependencies[`dep-${i}`] = 'github:acme/dep'
-      dependencies['dep-current'] = '^1.0.0'
-      const seven = await validate({ pkg: { dependencies } })
-      expect(seven.card.D01).to.deep.equal({ test: false, total: 7 })
+    it('D01 allows 200 installed packages but not 201', async () => {
+      const install = async (count) => {
+        const packages = {}
+        const dependencies = {}
+        // The package that lists all of these is installed as well
+        for (let i = 1; i < count; i++) {
+          packages[`many-${i}`] = manifest(`many-${i}`, { '1.0.0': {} })
+          dependencies[`many-${i}`] = '^1.0.0'
+        }
+        packages.many = manifest('many', { '1.0.0': { dependencies } })
+        mockNetwork({ packages })
+        // many-1 is shared, so is only counted once
+        const pkg = { dependencies: { 'many': '^1.0.0', 'many-1': '^1.0.0' } }
+        return (await run(['-p', writePackage(path.join(tmp, 'pkg'), { pkg })])).card.D01
+      }
+      expect(await install(200)).to.deep.equal({ test: true, total: 2, installed: 200 })
+      restoreNetwork()
+      expect(await install(201)).to.deep.equal({ test: false, total: 2, installed: 201 })
+    })
 
-      delete dependencies['dep-1']
-      const six = await validate({ pkg: { dependencies } })
-      expect(six.card.D01).to.deep.equal({ test: true, total: 6 })
+    it('D01 fails when Node-RED is a dependency', async () => {
+      const dependencies = { 'node-red': '^5.0.0', '@node-red/util': '^5.0.0', 'node-red-other': '^1.0.0' }
+      const { card } = await validate({ pkg: { dependencies } })
+      expect(card.D01).to.deep.equal({ test: false, total: 3, installed: 1, nodeRed: ['node-red', '@node-red/util'] })
+    })
+
+    it('D01 allows Node-RED as a dev dependency', async () => {
+      const { card } = await validate({ pkg: { devDependencies: { 'node-red': '^5.0.0' } } })
+      expect(card.D01).to.deep.equal({ test: true, total: 1, installed: 1 })
     })
 
     it('D02 fails when an incompatible package is in the dependency tree', async () => {
@@ -251,24 +334,41 @@ describe('validate', () => {
       ;['missing@^1.0.0', 'git@github:acme/dep', 'dep-current@^9.0.0'].forEach(item => expect(stderr).to.contain(item))
     })
 
-    it('D03 fails for a dependency that is not on npm', async () => {
-      const { card } = await validate({ pkg: { dependencies: { missing: '^1.0.0' } } })
-      expect(card.D03).to.deep.equal({ test: false, packages: ['missing'] })
+    it('D03 fails for deprecated and vulnerable dependencies', async () => {
+      const dependencies = { 'dep-current': '^1.0.0', 'dep-deprecated': '^1.0.0', 'dep-vulnerable': '^1.0.0' }
+      const { card } = await validate({ pkg: { dependencies } })
+      expect(card.D03).to.deep.equal({ test: false, deprecated: ['dep-deprecated@1.0.0'], vulnerable: ['dep-vulnerable@1.0.0'] })
     })
 
-    it('D03 ignores dependencies that do not use a version range', async () => {
-      const { card } = await validate({ pkg: { dependencies: { 'dep-outdated': 'github:acme/dep' } } })
+    it('D03 only looks at the version that would be installed', async () => {
+      const { card } = await validate({ pkg: { dependencies: { 'dep-deprecated': '>=1.0.0', 'dep-vulnerable': 'latest' } } })
       expect(card.D03).to.deep.equal({ test: true })
     })
 
-    it('D03 fails when the latest version is outside the declared range', async () => {
-      const { card } = await validate({ pkg: { dependencies: { 'dep-current': '^1.0.0', 'dep-outdated': '^1.0.0' } } })
-      expect(card.D03).to.deep.equal({ test: false, packages: ['dep-outdated'] })
+    it('D03 accepts an older major version with no known problems', async () => {
+      const { card } = await validate({ pkg: { dependencies: { 'dep-outdated': '^1.0.0' } } })
+      expect(card.D03).to.deep.equal({ test: true })
+    })
+
+    it('D03 ignores dependencies that are not on npm', async () => {
+      const { card, stderr } = await validate({ pkg: { dependencies: { missing: '^1.0.0', git: 'github:acme/dep' } } })
+      expect(card.D03).to.deep.equal({ test: true })
+      expect(stderr).to.contain('missing@^1.0.0')
     })
 
     it('D03 ignores dev dependencies', async () => {
-      const { card } = await validate({ pkg: { devDependencies: { 'dep-outdated': '^1.0.0' } } })
+      const { card } = await validate({ pkg: { devDependencies: { 'dep-vulnerable': '^1.0.0' } } })
       expect(card.D03).to.deep.equal({ test: true })
+    })
+
+    it('D03 is left out when vulnerabilities cannot be checked, unless a dependency is deprecated', async () => {
+      mockNetwork({ advisoryStatus: 503 })
+      const check = pkg => run(['-p', writePackage(path.join(tmp, 'pkg'), { pkg })])
+      const { card, stderr } = await check({})
+      expect(card).to.not.have.property('D03')
+      expect(stderr).to.contain('Unable to check for known vulnerabilities')
+      const deprecated = await check({ dependencies: { 'dep-deprecated': '^1.0.0' } })
+      expect(deprecated.card.D03).to.deep.equal({ test: false, deprecated: ['dep-deprecated@1.0.0'], vulnerable: [] })
     })
   })
 

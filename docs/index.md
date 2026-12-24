@@ -2,7 +2,7 @@
  ## Package.json Checks
 
 - [P01 License](P01.md)
-- [P02 Check package name in repository](P02.md)
+- [P02 Repository is for a different package](P02.md)
 - [P03 Repository or Bugs url/email](P03.md)
 - [P04 Naming](P04.md)
 - [P05 Node-RED Keyword](P05.md)
@@ -17,4 +17,4 @@
 ## Dependencies
 - [D01 Number of Dependencies](D01.md)
 - [D02 Bad Packages](D02.md)
-- [D03 Out of Date Dependencies](D03.md)
+- [D03 Deprecated or Vulnerable Dependencies](D03.md)

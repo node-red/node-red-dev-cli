@@ -1,5 +1,5 @@
 const semver = require('semver')
-const { getJSON } = require('./request')
+const { getJSON, postJSON } = require('./request')
 
 const MAX_REQUESTS = 8
 // Asks the registry for just the fields needed to install a package
@@ -61,7 +61,22 @@ class Registry {
     if (!version) {
       throw new Error(`no version matches ${spec}`)
     }
-    return { name, version, dependencies: versions[version].dependencies || {} }
+    const { dependencies = {}, deprecated } = versions[version]
+    return { name, version, dependencies, deprecated: Boolean(deprecated) }
+  }
+
+  // Finds which of a list of { name, version } have known vulnerabilities, using
+  // the same data as `npm audit`
+  async vulnerable(items) {
+    if (items.length === 0) return []
+    const query = {}
+    items.forEach(({ name, version }) => {
+      query[name] = [...new Set([...(query[name] || []), version])]
+    })
+    const advisories = await postJSON('https://registry.npmjs.org/-/npm/v1/security/advisories/bulk', query)
+    return items.filter(({ name, version }) => (advisories[name] || []).some((advisory) => {
+      return semver.satisfies(version, advisory.vulnerable_versions, { includePrerelease: true })
+    }))
   }
 
   // Lists everything installed for a dependency, including itself. Anything
