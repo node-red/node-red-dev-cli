@@ -1,50 +1,41 @@
-const axios = require('axios');
+const fs = require('fs')
 const os = require('os')
-const fs = require('fs');
+const p = require('path')
 const tar = require('tar')
+const {getJSON, getBuffer} = require('./request')
 
-function getFromNPM(package, version) {
-  const path = os.tmpdir()+'/'+package
-  let npm_metadata = false
-  if (!fs.existsSync(path)){
-    if (package.substr(0,1) === '@'){
-      fs.mkdirSync(os.tmpdir()+'/'+package.split('/')[0]);
-      fs.mkdirSync(os.tmpdir()+'/'+package);
-    } else {
-      fs.mkdirSync(path);
+// Downloads a package from npm and extracts it to a new temporary directory.
+// The caller must call `cleanup` once it has finished with `path`.
+async function getFromNPM(name, version) {
+  let metadata
+  try {
+    metadata = await getJSON('https://registry.npmjs.org/' + name)
+  } catch (error) {
+    if (error.status === 404) {
+      throw new Error(`Package ${name} not found on npm`, {cause: error})
     }
+    throw error
   }
-  const tarball = path+'/package.tgz';
-  return axios.get('https://registry.npmjs.org/'+package)
-    .then(response => {
-        npm_metadata = response.data
-        if (!version){
-            version = response.data['dist-tags'].latest
-        }
-        var tarballUrl = response.data.versions[version].dist.tarball;
-        return axios({
-            method: 'get',
-            url: tarballUrl,
-            responseType: 'arraybuffer',
-        })
-        .then(response => {
-          return new Promise(function(resolve, reject) {
-            fs.writeFile(tarball, response.data, function(err) {
-              if (err) reject(err);
-              else {
-                return tar.x({ file: tarball,  cwd: path, sync: false, strip: 1 })
-                .then(r => {
-                  resolve([path, npm_metadata])
-                })
-              }                     
-            });
-          })
-          
-        });
-    })
-  .catch(error => {
-    console.log(error);
-  });
+
+  const wanted = version || metadata['dist-tags'].latest
+  if (!Object.hasOwn(metadata.versions, wanted)) {
+    throw new Error(`Version ${wanted} of ${name} not found on npm`)
+  }
+
+  const dir = fs.mkdtempSync(p.join(os.tmpdir(), 'node-red-dev-'))
+  const cleanup = () => fs.rmSync(dir, {recursive: true, force: true})
+  try {
+    const tarball = p.join(dir, 'package.tgz')
+    const path = p.join(dir, 'package')
+    fs.writeFileSync(tarball, await getBuffer(metadata.versions[wanted].dist.tarball))
+    fs.mkdirSync(path)
+    // strict: fail on a corrupt archive rather than extracting what it can
+    await tar.x({file: tarball, cwd: path, strip: 1, strict: true})
+    return {path, metadata, cleanup}
+  } catch (error) {
+    cleanup()
+    throw error
+  }
 }
 
 module.exports = getFromNPM

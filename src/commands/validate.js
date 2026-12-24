@@ -6,9 +6,6 @@ const fs = require('fs');
 const checkdeps = require('../libs/checkdeps');
 const p = require('path');
 
-let path = ''
-
-
 function parsePackage(i){
   
   return [n,v]
@@ -24,6 +21,8 @@ class ValidateCommand extends Command {
     let packagename
     let version
     let npm_metadata
+    let path
+    let cleanup = () => {}
     if (npmstring){
       if (npmstring.includes('@')){
         if (npmstring.indexOf('@') == 0) {
@@ -37,7 +36,11 @@ class ValidateCommand extends Command {
         packagename = npmstring
         version = false
       }
-      [path, npm_metadata] = await getFromNPM(packagename, version)
+      try {
+        ({path, metadata: npm_metadata, cleanup} = await getFromNPM(packagename, version))
+      } catch (error) {
+        cli.error(error)
+      }
     } else if (flags.path){
       if(p.isAbsolute(flags.path)) {
         npm_metadata = false
@@ -50,7 +53,8 @@ class ValidateCommand extends Command {
     else {
       path = process.cwd()
     }
-    await checkpackage(path, cli, scorecard, npm_metadata)
+    // async so that an error thrown synchronously still reaches the cleanup
+    await (async () => checkpackage(path, cli, scorecard, npm_metadata))()
     .then(scorecard => {
       let pkg = require(path+'/package.json')
       // Remove the file from the module-cache so if we're being run
@@ -80,6 +84,7 @@ class ValidateCommand extends Command {
     .catch((e)=> {
       cli.error(e)
     })
+    .finally(cleanup)
     .then(() =>{
       cli.log('Complete')
     })

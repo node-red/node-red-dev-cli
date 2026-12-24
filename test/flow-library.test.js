@@ -67,6 +67,33 @@ describe('flow-library integration', () => {
     expect(result.P01.license).to.equal('MIT')
   })
 
+  it('keeps overlapping runs separate', async () => {
+    // Hold the first run at its first request until the second has caught up
+    let requests = 0
+    let release
+    const bothStarted = new Promise(resolve => {
+      release = resolve
+    })
+    mockNetwork({beforeCatalogue: () => {
+      if (++requests === 2) release()
+      return bothStarted
+    }})
+    const names = ['@acme/first', '@acme/second']
+    const {error, result} = await capture(() => Promise.all(names.map(async (name, i) => {
+      const dir = writePackage(path.join(tmp, String(i)), {
+        pkg: {name},
+        types: {[`node-${i}`]: 'function'},
+        examples: [`node-${i}`],
+      })
+      const file = path.join(tmp, `${i}.json`)
+      await nodeRedDev.run(['validate', '-p', dir, '-o', file, '-e', 'true'])
+      return JSON.parse(fs.readFileSync(file))
+    })))
+    expect(error).to.equal(undefined)
+    expect(result.map(card => card.package.name)).to.deep.equal(names)
+    expect(result.map(card => card.N02.nodes)).to.deep.equal([['node-0'], ['node-1']])
+  })
+
   it('rejects when there is no package to validate', async () => {
     mockNetwork()
     const {error} = await scorecard()

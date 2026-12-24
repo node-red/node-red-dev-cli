@@ -40,7 +40,8 @@ const CATALOGUE = {
 
 // `packages` adds to, or replaces, entries in the mocked registry.
 // `tarballs` maps a registry path to the Buffer served for it.
-function mockNetwork({packages = {}, tarballs = {}, catalogueStatus = 200} = {}) {
+// `beforeCatalogue` can return a promise to delay the catalogue response.
+function mockNetwork({packages = {}, tarballs = {}, catalogueStatus = 200, beforeCatalogue = () => {}} = {}) {
   const registry = {...REGISTRY, ...packages}
   nock.disableNetConnect()
 
@@ -59,7 +60,10 @@ function mockNetwork({packages = {}, tarballs = {}, catalogueStatus = 200} = {})
   nock('https://catalogue.nodered.org')
   .persist()
   .get('/catalogue.json')
-  .reply(catalogueStatus, CATALOGUE)
+  .reply(async () => {
+    await beforeCatalogue()
+    return [catalogueStatus, CATALOGUE]
+  })
 }
 
 function restoreNetwork() {
