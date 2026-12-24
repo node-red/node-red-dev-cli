@@ -1,0 +1,70 @@
+// Mocks every remote service the tool talks to. Requests to anything that is
+// not mocked fail, so the tests never touch the real network.
+const {default: nock} = require('nock')
+
+function manifest(name, versions, extra) {
+  const doc = {
+    name,
+    'dist-tags': {latest: Object.keys(versions).pop()},
+    versions: {},
+    time: {created: '2023-01-01T00:00:00.000Z'},
+    ...extra,
+  }
+  Object.keys(versions).forEach(version => {
+    doc.versions[version] = {name, version, ...versions[version]}
+  })
+  return doc
+}
+
+const REGISTRY = {
+  'node-red': manifest('node-red', {
+    '3.1.0': {engines: {node: '>=14'}},
+    '4.1.0': {engines: {node: '>=18'}},
+    '5.0.0': {engines: {node: '>=22.9'}},
+    '6.0.0-beta.0': {engines: {node: '>=24'}},
+  }, {
+    'dist-tags': {'v4-maintenance': '4.1.0', latest: '5.0.0', next: '6.0.0-beta.0'},
+  }),
+  'dep-current': manifest('dep-current', {'1.0.0': {}, '1.2.0': {}}),
+  'dep-outdated': manifest('dep-outdated', {'1.0.0': {}, '2.0.0': {}}),
+  // Depends on a package listed in src/badpackages.json
+  'dep-incompatible': manifest('dep-incompatible', {'1.0.0': {dependencies: {'agent-base': '^5.0.0'}}}),
+  'agent-base': manifest('agent-base', {'5.1.1': {}, '7.0.0': {}}),
+}
+
+const CATALOGUE = {
+  modules: [
+    {id: '@other/node-red-taken', types: ['taken-node']},
+  ],
+}
+
+// `packages` adds to, or replaces, entries in the mocked registry.
+// `tarballs` maps a registry path to the Buffer served for it.
+function mockNetwork({packages = {}, tarballs = {}, catalogueStatus = 200} = {}) {
+  const registry = {...REGISTRY, ...packages}
+  nock.disableNetConnect()
+
+  nock('https://registry.npmjs.org')
+  .persist()
+  .get(/.*/)
+  .reply(request => {
+    const path = decodeURIComponent(new URL(request.url).pathname)
+    if (tarballs[path]) {
+      return [200, tarballs[path], {'content-type': 'application/octet-stream'}]
+    }
+    const doc = registry[path.slice(1)]
+    return doc ? [200, doc] : [404, {error: 'Not found'}]
+  })
+
+  nock('https://catalogue.nodered.org')
+  .persist()
+  .get('/catalogue.json')
+  .reply(catalogueStatus, CATALOGUE)
+}
+
+function restoreNetwork() {
+  nock.cleanAll()
+  nock.enableNetConnect()
+}
+
+module.exports = {manifest, mockNetwork, restoreNetwork}
