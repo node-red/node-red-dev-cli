@@ -1,5 +1,5 @@
 const path = require('path')
-const {run} = require('@oclif/core')
+const { run } = require('@oclif/core')
 
 const ROOT = path.join(__dirname, '..')
 
@@ -8,7 +8,7 @@ module.exports = {
   //   run(['validate', '-p', path, '-o', output, '-e', 'true'])
   // Resolves once the command has finished and any output file is written.
   async run(argv) {
-    const {exitCode} = process
+    const { exitCode } = process
     try {
       return await run(argv, ROOT)
     } finally {

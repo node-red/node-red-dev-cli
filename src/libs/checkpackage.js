@@ -1,51 +1,50 @@
-const semver = require('semver');
-//const nodegit = require('nodegit');
+const semver = require('semver')
+// const nodegit = require('nodegit');
 const { getJSON } = require('./request')
 const officialnodes = require('../officalnodes.json')
 
 // Only needed by the P02 check, which is currently disabled
 // eslint-disable-next-line no-unused-vars
 function isGitUrl(str) {
-  //var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\.git)(\/?|\#[-\d\w._]+?)$/;
-  var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\/?|#[-\d\w._]+?)$/;
-  return regex.test(str);
+  // var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\.git)(\/?|\#[-\d\w._]+?)$/;
+  var regex = /(?:git|ssh|https?|git@[-\w.]+):(\/\/)?(.*?)(\/?|#[-\d\w._]+?)$/
+  return regex.test(str)
 };
-  
 
 function checkpackage(path, cli, scorecard, npm_metadata) {
-    const package = require(path+'/package.json');
-    // Remove the file from the module-cache so if we're being run
-    // programmatically we don't cache previous versions
-    delete require.cache[require.resolve(path+'/package.json')]
+  const package = require(path + '/package.json')
+  // Remove the file from the module-cache so if we're being run
+  // programmatically we don't cache previous versions
+  delete require.cache[require.resolve(path + '/package.json')]
 
-    return new Promise((resolve) => {
-        cli.log('    ---Validating Package---')
-        cli.log(`   ${package.name}@${package.version}`)  
-        scorecard.package = {'name' : package.name, 'version' : package.version}  
-        resolve();
-      })
+  return new Promise((resolve) => {
+    cli.log('    ---Validating Package---')
+    cli.log(`   ${package.name}@${package.version}`)
+    scorecard.package = { name: package.name, version: package.version }
+    resolve()
+  })
     .then(() => {
-        //MUST Have a License P01
-        if (Object.hasOwn(package, 'license')){
-            cli.log(`✅ Package is ${package.license} licensed`)
-            scorecard.P01 = {'test' : true, 'license' : package.license}
-        } else {
-            cli.warn('No License Specified')
-            scorecard.P01 = {'test' : false}
-        }
-      })
-      .then(() => {
-        //MUST Have Repository or Bugs url/email P03
-        if (Object.hasOwn(package, 'repository') || Object.hasOwn(package, 'bugs')){
-            cli.log(`✅ Repository/Bugs Link Supplied`)
-            scorecard.P03 = {'test' : true}
-        } else {
-            cli.warn('P03 Please provide either a repository URL or a Bugs URL/Email')
-            scorecard.P03 = {'test' : false}
-        }
-      })
-    // Test P02 Disabled pending a more effieint method than nodegit  
-    //.then(() => {
+      // MUST Have a License P01
+      if (Object.hasOwn(package, 'license')) {
+        cli.log(`✅ Package is ${package.license} licensed`)
+        scorecard.P01 = { test: true, license: package.license }
+      } else {
+        cli.warn('No License Specified')
+        scorecard.P01 = { test: false }
+      }
+    })
+    .then(() => {
+      // MUST Have Repository or Bugs url/email P03
+      if (Object.hasOwn(package, 'repository') || Object.hasOwn(package, 'bugs')) {
+        cli.log(`✅ Repository/Bugs Link Supplied`)
+        scorecard.P03 = { test: true }
+      } else {
+        cli.warn('P03 Please provide either a repository URL or a Bugs URL/Email')
+        scorecard.P03 = { test: false }
+      }
+    })
+    // Test P02 Disabled pending a more effieint method than nodegit
+    // .then(() => {
     //     // Check package in repository is the same name as the package.json (check for forks) - This may need more thought and testing P02
     //    if (package.hasOwnProperty('repository')){
     //        let repourl = package.repository.url
@@ -86,145 +85,144 @@ function checkpackage(path, cli, scorecard, npm_metadata) {
     //        cli.warn('P02 No Repository listed in package.json')
     //        scorecard.P02 = {'test' : false}
     //    }
-    //})
+    // })
     .then(() => {
-        // P04 Naming
-        let legacy = false
-        const scopedRegex = new RegExp('@[a-z\\d][\\w-.]+/[a-z\\d][\\w-.]*');
-        if (npm_metadata){
-            //New packages should Use a Scoped name
-            let scoped_start= Date.parse('2022-02-01T00:00:00.000Z') //New Packages should use scoped names from 1st Feb 2021
-            let created = Date.parse(npm_metadata.time.created)
-            if (created<scoped_start){
-                legacy = true
-            }
+      // P04 Naming
+      let legacy = false
+      const scopedRegex = new RegExp('@[a-z\\d][\\w-.]+/[a-z\\d][\\w-.]*')
+      if (npm_metadata) {
+        // New packages should Use a Scoped name
+        let scoped_start = Date.parse('2022-02-01T00:00:00.000Z') // New Packages should use scoped names from 1st Feb 2021
+        let created = Date.parse(npm_metadata.time.created)
+        if (created < scoped_start) {
+          legacy = true
         }
-        if (!legacy){
-            if (scopedRegex.test(package.name)){
-                cli.log('✅ Package uses a Scoped Name')
-                scorecard.P04 = { 'test' : true}
-            } else {
-                cli.warn('P04 New Packages should use a scoped name')
-                scorecard.P04 = { 'test' : false}
-            }    
-        }
-        if (!scopedRegex.test(package.name)) {
-            const contribRegex = new RegExp('^(node-red|nodered)(?!-contrib-).*', 'i')
-            if (!contribRegex.test(package.name)){
-                cli.log('✅ Package uses a valid name')
-                scorecard.P04 = { 'test' : true}
-            } else if (officialnodes.nodes.indexOf(package.name) > -1) {
-                cli.log('✅ Package is on the official nodes list')
-                scorecard.P04 = { 'test' : true}
-            } else {
-                cli.warn('P04 Packages using the node-red prefix in their name must use node-red-contrib')
-                scorecard.P04 = { 'test' : false}
-            }
+      }
+      if (!legacy) {
+        if (scopedRegex.test(package.name)) {
+          cli.log('✅ Package uses a Scoped Name')
+          scorecard.P04 = { test: true }
         } else {
-            cli.log('✅ Package uses a Scoped Name')
-            scorecard.P04 = { 'test' : true}
-        }         
+          cli.warn('P04 New Packages should use a scoped name')
+          scorecard.P04 = { test: false }
+        }
+      }
+      if (!scopedRegex.test(package.name)) {
+        const contribRegex = new RegExp('^(node-red|nodered)(?!-contrib-).*', 'i')
+        if (!contribRegex.test(package.name)) {
+          cli.log('✅ Package uses a valid name')
+          scorecard.P04 = { test: true }
+        } else if (officialnodes.nodes.indexOf(package.name) > -1) {
+          cli.log('✅ Package is on the official nodes list')
+          scorecard.P04 = { test: true }
+        } else {
+          cli.warn('P04 Packages using the node-red prefix in their name must use node-red-contrib')
+          scorecard.P04 = { test: false }
+        }
+      } else {
+        cli.log('✅ Package uses a Scoped Name')
+        scorecard.P04 = { test: true }
+      }
     })
     .then(() => {
-        //Check for other package of same name in different scope, ask about fork? P08
-        scorecard.P08 = {test : true}
-        const name = package.name.split('/').slice(-1) // Package name without scope
-        let similar = false
-        let similarlist = []
-        return getJSON('https://catalogue.nodered.org/catalogue.json')
-        .then(catalogue => {
-            catalogue.modules.forEach((m) => {
-                if (name.includes(m.id.split('/').slice(-1))){
-                    cli.warn(`P08 Similar named package found at ${m.id}`)
-                    similar = true
-                    similarlist.push(m.id)
-                }
-            })
-            if (similar){
-                scorecard.P08 = { 'test' : false, 'similar': similarlist}
-            } else {
-                cli.log('✅ No similar named packages found')
-                scorecard.P08 = { 'test' : true}
+      // Check for other package of same name in different scope, ask about fork? P08
+      scorecard.P08 = { test: true }
+      const name = package.name.split('/').slice(-1) // Package name without scope
+      let similar = false
+      let similarlist = []
+      return getJSON('https://catalogue.nodered.org/catalogue.json')
+        .then((catalogue) => {
+          catalogue.modules.forEach((m) => {
+            if (name.includes(m.id.split('/').slice(-1))) {
+              cli.warn(`P08 Similar named package found at ${m.id}`)
+              similar = true
+              similarlist.push(m.id)
             }
-            return similar
+          })
+          if (similar) {
+            scorecard.P08 = { test: false, similar: similarlist }
+          } else {
+            cli.log('✅ No similar named packages found')
+            scorecard.P08 = { test: true }
+          }
+          return similar
         })
     })
     .then(() => {
-       //MUST have Node-RED in keywords P05
-    if (Object.hasOwn(package, 'keywords') && package.keywords.includes('node-red')){
+      // MUST have Node-RED in keywords P05
+      if (Object.hasOwn(package, 'keywords') && package.keywords.includes('node-red')) {
         cli.log(`✅ Node-RED Keyword Found`)
-        scorecard.P05 = { 'test' : true}
-    } else {
+        scorecard.P05 = { test: true }
+      } else {
         cli.warn('P05 Package.json keywords MUST contain node-red')
-        scorecard.P05 = { 'test' : true}
-    }   
+        scorecard.P05 = { test: true }
+      }
     })
     .then(() => {
-      //SHOULD declare min node-red version in node-red P06
-        if (Object.hasOwn(package['node-red'], 'version')){
-            return getJSON('https://registry.npmjs.org/node-red')
-            .then(metadata => {
+      // SHOULD declare min node-red version in node-red P06
+      if (Object.hasOwn(package['node-red'], 'version')) {
+        return getJSON('https://registry.npmjs.org/node-red')
+          .then((metadata) => {
             let tags = metadata['dist-tags']
             let supportedRegex = new RegExp('.*maintenance.*|^latest$') // check which versions have a latest or maintenance tag
             let versions = []
-            Object.keys(tags).forEach(t => {
-	            if (supportedRegex.test(t)) {
-    		        versions.push(tags[t])
-	            }
-            });
-            //Test version against current versions
+            Object.keys(tags).forEach((t) => {
+              if (supportedRegex.test(t)) {
+                versions.push(tags[t])
+              }
+            })
+            // Test version against current versions
             let compatible = false
             let cv = []
-            versions.forEach(v  => {
-                if (semver.satisfies(v, package['node-red'].version)){
-                    cli.log(`✅ Compatible with Node-RED v${v}`)
-                    compatible = true
-                    scorecard.P06 = { 'test' : true}
-                    cv.push(v)
-                } else {
-                    cli.warn(`P06 NOT Compatible with Node-RED v${v}`)
-                }
-                if (!compatible){
-                    cli.warn('P06 Not Compatible with any current Node-RED versions')
-                    scorecard.P06 = { 'test' : false}
-                } else {
-                    scorecard.P06.versions = cv
-                }
+            versions.forEach((v) => {
+              if (semver.satisfies(v, package['node-red'].version)) {
+                cli.log(`✅ Compatible with Node-RED v${v}`)
+                compatible = true
+                scorecard.P06 = { test: true }
+                cv.push(v)
+              } else {
+                cli.warn(`P06 NOT Compatible with Node-RED v${v}`)
+              }
+              if (!compatible) {
+                cli.warn('P06 Not Compatible with any current Node-RED versions')
+                scorecard.P06 = { test: false }
+              } else {
+                scorecard.P06.versions = cv
+              }
             })
-        })
-        } else {
-            cli.warn('P06 Node-RED version compatibility not declared')
-            scorecard.P06 = { 'test' : false}
-        }    
+          })
+      } else {
+        cli.warn('P06 Node-RED version compatibility not declared')
+        scorecard.P06 = { test: false }
+      }
     })
     .then(() => {
-        //SHOULD declare min node version in engines P07
-        if ( Object.hasOwn(package, 'engines') && Object.hasOwn(package.engines, 'node')){
-            return getJSON('https://registry.npmjs.org/node-red')
-            .then(metadata => {
-                const nminversion = semver.minVersion(metadata.versions[metadata["dist-tags"].latest].engines.node)
-                if  (semver.satisfies(nminversion, package.engines.node)){
-                    cli.log(`✅ Compatible NodeJS Version found ${nminversion}`)
-                    scorecard.P07 = { 'test' : true}
-                    scorecard.P07.version = package.engines.node
-                } else {
-                    cli.warn('P07 Minimum Node version is not compatible with minimum supported Node-RED Version Node v'+nminversion)
-                    scorecard.P07 = { 'test' : false}
-                    scorecard.P07.version = package.engines.node
-                }
-            })
-        } else {    
-            cli.warn('P07 Node version not declared in engines')
-            scorecard.P07 = { 'test' :false}
-        }  
+      // SHOULD declare min node version in engines P07
+      if (Object.hasOwn(package, 'engines') && Object.hasOwn(package.engines, 'node')) {
+        return getJSON('https://registry.npmjs.org/node-red')
+          .then((metadata) => {
+            const nminversion = semver.minVersion(metadata.versions[metadata['dist-tags'].latest].engines.node)
+            if (semver.satisfies(nminversion, package.engines.node)) {
+              cli.log(`✅ Compatible NodeJS Version found ${nminversion}`)
+              scorecard.P07 = { test: true }
+              scorecard.P07.version = package.engines.node
+            } else {
+              cli.warn('P07 Minimum Node version is not compatible with minimum supported Node-RED Version Node v' + nminversion)
+              scorecard.P07 = { test: false }
+              scorecard.P07.version = package.engines.node
+            }
+          })
+      } else {
+        cli.warn('P07 Node version not declared in engines')
+        scorecard.P07 = { test: false }
+      }
     })
     .then(() => {
-        return scorecard
+      return scorecard
     })
     .catch((e) => {
-        cli.error(e);
-      });
-
+      cli.error(e)
+    })
 }
 
 module.exports = checkpackage

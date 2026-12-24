@@ -1,9 +1,9 @@
 const semver = require('semver')
-const {getJSON} = require('./request')
+const { getJSON } = require('./request')
 
 const MAX_REQUESTS = 8
 // Asks the registry for just the fields needed to install a package
-const HEADERS = {accept: 'application/vnd.npm.install-v1+json'}
+const HEADERS = { accept: 'application/vnd.npm.install-v1+json' }
 
 // Looks up packages on npm. Each package is only requested once, so use a new
 // Registry for each run to avoid seeing out of date results.
@@ -24,7 +24,7 @@ class Registry {
   async _request(name) {
     if (this.active >= MAX_REQUESTS) {
       // The request that finishes hands its place over to this one
-      await new Promise(resolve => {
+      await new Promise((resolve) => {
         this.waiting.push(resolve)
       })
     } else {
@@ -49,7 +49,7 @@ class Registry {
     if (semver.validRange(spec) === null && !/^[\w.-]+$/.test(spec)) {
       throw new Error(`${spec} is not an npm version`)
     }
-    const {versions, 'dist-tags': tags} = await this.get(name)
+    const { versions, 'dist-tags': tags } = await this.get(name)
     let version
     if (semver.validRange(spec) === null) {
       version = tags[spec]
@@ -61,7 +61,7 @@ class Registry {
     if (!version) {
       throw new Error(`no version matches ${spec}`)
     }
-    return {name, version, dependencies: versions[version].dependencies || {}}
+    return { name, version, dependencies: versions[version].dependencies || {} }
   }
 
   // Lists everything installed for a dependency, including itself. Anything
@@ -78,7 +78,7 @@ class Registry {
       }
       const id = `${item.name}@${item.version}`
       if (found.has(id)) return
-      found.set(id, {id, name: item.name, version: item.version})
+      found.set(id, { id, name: item.name, version: item.version })
       await Promise.all(Object.entries(item.dependencies).map(([name, spec]) => visit(name, spec)))
     }
     await visit(name, spec)

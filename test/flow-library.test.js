@@ -2,15 +2,15 @@
 // tests mirror the way it does that, so a change that breaks them needs a
 // matching change there:
 // https://github.com/node-red/flow-library/blob/master/lib/scorecard.js
-const {expect} = require('chai')
+const { expect } = require('chai')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
 const nodeRedDev = require('..')
 const capture = require('./helpers/capture')
-const {mockNetwork, restoreNetwork} = require('./helpers/network')
-const {writePackage} = require('./helpers/package')
+const { mockNetwork, restoreNetwork } = require('./helpers/network')
+const { writePackage } = require('./helpers/package')
 
 describe('flow-library integration', () => {
   let tmp
@@ -25,31 +25,41 @@ describe('flow-library integration', () => {
 
   afterEach(() => {
     restoreNetwork()
-    fs.rmSync(tmp, {recursive: true, force: true})
+    fs.rmSync(tmp, { recursive: true, force: true })
   })
 
   function scorecard() {
     return capture(() =>
       nodeRedDev.run(['validate', '-p', nodePath, '-o', output, '-e', 'true'])
-      .then(() => JSON.parse(fs.readFileSync(output)))
-    )
+        .then(() => JSON.parse(fs.readFileSync(output))))
   }
 
   it('resolves once the scorecard has been written', async () => {
     mockNetwork()
     writePackage(nodePath)
-    const {error, result} = await scorecard()
+    const { error, result } = await scorecard()
     expect(error).to.equal(undefined)
-    expect(result.package).to.deep.equal({name: '@acme/node-red-example', version: '1.0.0'})
+    expect(result.package).to.deep.equal({ name: '@acme/node-red-example', version: '1.0.0' })
   })
 
   it('gives every rule a boolean result', async () => {
     mockNetwork()
     writePackage(nodePath)
-    const {result} = await scorecard()
+    const { result } = await scorecard()
     const rules = Object.keys(result).filter(key => key !== 'package')
     expect(rules).to.have.members([
-      'P01', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'N01', 'N02', 'D01', 'D02', 'D03',
+      'P01',
+      'P03',
+      'P04',
+      'P05',
+      'P06',
+      'P07',
+      'P08',
+      'N01',
+      'N02',
+      'D01',
+      'D02',
+      'D03',
     ])
     rules.forEach(rule => expect(result[rule].test, rule).to.be.a('boolean'))
   })
@@ -58,8 +68,8 @@ describe('flow-library integration', () => {
     mockNetwork()
     writePackage(nodePath)
     await scorecard()
-    writePackage(nodePath, {pkg: {version: '2.0.0', license: 'MIT'}})
-    const {result} = await scorecard()
+    writePackage(nodePath, { pkg: { version: '2.0.0', license: 'MIT' } })
+    const { result } = await scorecard()
     expect(result.package.version).to.equal('2.0.0')
     expect(result.P01.license).to.equal('MIT')
   })
@@ -68,7 +78,7 @@ describe('flow-library integration', () => {
     // Hold the first run at its first request until the second has caught up
     let requests = 0
     let release
-    const bothStarted = new Promise(resolve => {
+    const bothStarted = new Promise((resolve) => {
       release = resolve
     })
     mockNetwork({beforeCatalogue: () => {
@@ -76,10 +86,10 @@ describe('flow-library integration', () => {
       return bothStarted
     }})
     const names = ['@acme/first', '@acme/second']
-    const {error, result} = await capture(() => Promise.all(names.map(async (name, i) => {
+    const { error, result } = await capture(() => Promise.all(names.map(async (name, i) => {
       const dir = writePackage(path.join(tmp, String(i)), {
-        pkg: {name},
-        types: {[`node-${i}`]: 'function'},
+        pkg: { name },
+        types: { [`node-${i}`]: 'function' },
         examples: [`node-${i}`],
       })
       const file = path.join(tmp, `${i}.json`)
@@ -93,7 +103,7 @@ describe('flow-library integration', () => {
 
   it('rejects when there is no package to validate', async () => {
     mockNetwork()
-    const {error} = await scorecard()
+    const { error } = await scorecard()
     expect(error).to.be.an('error')
     expect(error.message).to.contain('package.json')
     expect(process.exitCode, 'exit code of the calling process').to.equal(undefined)
@@ -101,9 +111,9 @@ describe('flow-library integration', () => {
   })
 
   it('rejects when a remote service is unavailable', async () => {
-    mockNetwork({catalogueStatus: 503})
+    mockNetwork({ catalogueStatus: 503 })
     writePackage(nodePath)
-    const {error} = await scorecard()
+    const { error } = await scorecard()
     expect(error).to.be.an('error')
     expect(error.message).to.contain('503')
     expect(fs.existsSync(output)).to.equal(false)
